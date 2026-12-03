@@ -1,91 +1,52 @@
-# Sistema de Administración de Membresías y Control de Ingreso a Gimnasio
+# GymManager
 
-Proyecto de análisis y diseño de software para la administración de un gimnasio: gestión de clientes, entrenadores, planes, membresías, pagos (con pasarela externa) y control de ingreso según vigencia de membresía.
+API REST para administrar un gimnasio: clientes, entrenadores, planes, membresias, pagos, autenticacion, control de ingreso y notificaciones.
 
-> **Alcance actual:** este diseño **no incluye** Rutinas ni Ejercicios; queda planificado para una fase posterior.
+## Puesta en marcha
 
----
+Requisitos: Node.js 22+ y Docker Desktop.
 
-## 📌 Descripción
-
-El sistema centraliza la administración de un gimnasio y permite controlar el acceso físico de los usuarios (clientes, entrenadores y administradores) verificando reglas de negocio específicas para cada rol.
-
-Este repositorio contiene la **documentación de diseño** del sistema: modelo de dominio, diagrama de casos de uso, diagrama de clases, diagramas de secuencia y diagramas de proceso (BPMN), todos en formato PlantUML.
-
----
-
-## 👥 Actores del sistema
-
-| Actor | Descripción |
-|---|---|
-| **Administrador** | Gestiona clientes, entrenadores, planes, membresías, pagos y reportes. |
-| **Entrenador** | Consulta clientes. Tiene permiso de ingreso al gimnasio según estado de contrato. |
-| **Cliente** | Compra/renueva membresías, consulta su estado e ingresa al gimnasio si su membresía está vigente. |
-| **Pasarela de Pago** | Sistema externo que procesa y confirma transacciones. |
-
----
-
-## 🧱 Modelo de dominio (resumen)
-
-```
-Usuario (abstracta)
- ├── Cliente
- ├── Entrenador
- └── Administrador
+```powershell
+Copy-Item gimnasio-api/.env.example gimnasio-api/.env
+docker compose up --build -d
+docker compose exec core npx prisma db seed
 ```
 
-- Un **Cliente** puede tener varias **Membresías** a lo largo del tiempo (historial completo).
-- Cada compra o renovación genera una **nueva** Membresía.
-- Una Membresía **solo existe** si su **Pago** asociado fue **Aprobado** (relación 1 a 1 obligatoria).
-- El **Control de Ingreso** aplica a cualquier Usuario, con reglas distintas por rol:
-  - **Cliente** → requiere membresía vigente.
-  - **Entrenador** → requiere estado de contrato activo.
-  - **Administrador** → requiere estado de usuario activo.
+La unica puerta publica es `http://localhost:4000`. Usuario administrador de prueba: `admin@gymmanager.co` / `Admin123!`.
 
----
+Para desarrollo local, entra a `gimnasio-api`, instala dependencias y ejecuta `npx prisma migrate deploy` y `npm run dev`.
 
-## 📊 Diagramas incluidos
+## Funcionalidades de las semanas 6 a 12
 
-Toda la notación está en **PlantUML**, dentro de [`docs/Sistema_Gimnasio_Diagramas.md`](docs/Sistema_Gimnasio_Diagramas.md):
+- PostgreSQL + Prisma 7 con migraciones, seed y relaciones entre clientes, planes, pagos, membresias e ingresos.
+- Registro/login con bcrypt, JWT y roles `ADMIN`, `ENTRENADOR` y `CLIENTE`.
+- Compra transaccional de membresias contra el microservicio de pagos.
+- Control de ingreso segun membresia vigente o contrato activo.
+- Notificaciones por correo SMTP opcional, carga de imagenes y almacenamiento persistente.
+- Eventos Socket.IO: `membresia.creada` e `ingreso.registrado`.
+- Microservicios de pagos/notificaciones y gateway como unica puerta publica.
+- Docker Compose con healthchecks, volumen PostgreSQL, volumen de archivos y Redis para cachear reportes.
 
-1. **Diagrama de Casos de Uso** — actores, funcionalidades y relaciones `<<include>>`.
-2. **Diagrama de Clases** — entidades del dominio, herencia, composición y dependencias.
-3. **Diagramas de Secuencia** — Compra de Membresía y Control de Ingreso.
-4. **Diagramas BPMN (equivalente Activity Diagram)** — Compra/Renovación de Membresía y Control de Ingreso.
+## Endpoints principales
 
-> ⚠️ Los diagramas "BPMN" están representados como Activity Diagrams con carriles, ya que PlantUML no tiene un módulo BPMN 2.0 formal. Para notación BPMN certificada se recomienda Bizagi, Camunda Modeler o draw.io.
+| Metodo | Ruta | Uso |
+|---|---|---|
+| POST | `/api/auth/registro` | Crear cuenta de cliente |
+| POST | `/api/auth/login` | Obtener JWT |
+| GET | `/api/auth/me` | Perfil autenticado |
+| GET/POST | `/api/membresias` y `/api/membresias/comprar` | Consultar/comprar membresias |
+| POST | `/api/ingresos` | Registrar intento de ingreso |
+| POST | `/api/archivos` | Subir imagen multipart |
+| GET | `/api/reportes/ingresos-dia` | Reporte admin con Redis |
+| GET | `/salud` | Healthcheck |
 
----
+## Estructura
 
-## 🛠️ Cómo visualizar los diagramas
-
-El código PlantUML se puede renderizar con cualquiera de estas opciones:
-
-- **Editor en línea oficial:** https://www.plantuml.com/plantuml/uml/
-- **VS Code:** extensión [PlantUML (jebbs)](https://marketplace.visualstudio.com/items?itemName=jebbs.plantuml)
-- **IntelliJ / otros IDEs:** plugins equivalentes de PlantUML
-
-Simplemente copia el bloque de código completo (desde `@startuml` hasta `@enduml`) en la herramienta elegida.
-
----
-
-## 📁 Estructura del repositorio
-
+```text
+gimnasio-api/              Core Express + Prisma
+servicios/pagos/           Pasarela simulada
+servicios/notificaciones/  Servicio externo de notificaciones
+servicios/gateway/         Unica puerta HTTP/WebSocket
+docker-compose.yml         PostgreSQL, Redis y todos los servicios
+Documentacion/             Diagramas del dominio
 ```
-├── docs/
-│   └── Sistema_Gimnasio_Diagramas.md   # Modelo de dominio y todos los diagramas
-├── README.md                            # Este archivo
-```
-
----
-
-## 🚧 Estado del proyecto
-
-- [x] Modelo de dominio
-- [x] Diagrama de Casos de Uso
-- [x] Diagrama de Clases
-- [x] Diagramas de Secuencia
-- [x] Diagramas BPMN (Activity Diagram)
-- [ ] Módulo de Rutinas y Ejercicios (fase futura)
-- [ ] Implementación técnica
-

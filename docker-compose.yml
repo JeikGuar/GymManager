@@ -1,0 +1,73 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gimnasio
+      POSTGRES_PASSWORD: gimnasio123
+      POSTGRES_DB: gimnasio
+    volumes:
+      - datos_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gimnasio -d gimnasio"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cache:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  core:
+    build: ./gimnasio-api
+    env_file: ./gimnasio-api/.env.example
+    environment:
+      DATABASE_URL: postgresql://gimnasio:gimnasio123@db:5432/gimnasio
+      REDIS_URL: redis://cache:6379
+      PAGOS_URL: http://pagos:4002
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:-cambiar-en-produccion}
+    volumes:
+      - archivos:/app/uploads
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+      pagos: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/salud').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+  pagos:
+    build: ./servicios/pagos
+    environment:
+      PORT: 4002
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4002/salud').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  notificaciones:
+    build: ./servicios/notificaciones
+    environment:
+      PORT: 4003
+
+  gateway:
+    build: ./servicios/gateway
+    environment:
+      CORE_URL: http://core:3000
+      PORT: 4000
+    ports:
+      - "4000:4000"
+    depends_on:
+      core: { condition: service_healthy }
+
+volumes:
+  datos_pg:
+  archivos:

@@ -1,25 +1,56 @@
-// prisma/schema.prisma — la fuente de verdad del modelo de datos
-// (es el diagrama de clases del gimnasio, en otra sintaxis)
-// Semana 6: entidades simples, sin relaciones. Las relaciones
-// (Membresia, Pago, Ingreso) llegan en la semana 7.
-
 generator client {
-  provider = "prisma-client"            // cliente moderno de Prisma 7
-  output   = "../src/generated/prisma"  // dónde se genera (no se sube a git)
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider = "postgresql"               // la URL vive en prisma7.config.ts → .env
+  provider = "postgresql"
 }
 
 enum EstadoUsuario {
   ACTIVO
   INACTIVO
 }
-
 enum EstadoContrato {
   ACTIVO
   INACTIVO
+}
+enum Rol {
+  ADMIN
+  ENTRENADOR
+  CLIENTE
+}
+enum EstadoMembresia {
+  ACTIVA
+  VENCIDA
+  CANCELADA
+}
+enum EstadoPago {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
+}
+enum MetodoPago {
+  TARJETA
+  PSE
+  EFECTIVO
+}
+enum ResultadoIngreso {
+  PERMITIDO
+  RECHAZADO
+}
+
+model Usuario {
+  id           Int           @id @default(autoincrement())
+  nombre       String
+  correo       String        @unique
+  passwordHash String
+  rol          Rol           @default(CLIENTE)
+  estado       EstadoUsuario @default(ACTIVO)
+  creadoEn     DateTime      @default(now())
+  cliente      Cliente?
+  entrenador   Entrenador?
+  ingresos     Ingreso[]
 }
 
 model Cliente {
@@ -29,7 +60,10 @@ model Cliente {
   correo             String        @unique
   telefono           String?
   estado             EstadoUsuario @default(ACTIVO)
-  fechaRegistro      DateTime      @default(now())   // lo pone la base, no tu código
+  fechaRegistro      DateTime      @default(now())
+  usuarioId          Int?          @unique
+  usuario            Usuario?      @relation(fields: [usuarioId], references: [id])
+  membresias         Membresia[]
 }
 
 model Entrenador {
@@ -42,13 +76,53 @@ model Entrenador {
   especialidad       String
   fechaContratacion  DateTime       @default(now()) @db.Date
   estadoContrato     EstadoContrato @default(ACTIVO)
+  usuarioId          Int?           @unique
+  usuario            Usuario?       @relation(fields: [usuarioId], references: [id])
 }
 
 model Plan {
-  id           Int     @id @default(autoincrement())
-  nombre       String  @unique
+  id           Int          @id @default(autoincrement())
+  nombre       String       @unique
   descripcion  String?
   duracionDias Int
-  precio       Int                       // pesos enteros: nada de flotantes para dinero
+  precio       Int
   beneficios   String?
+  membresias   Membresia[]
+}
+
+model Pago {
+  id                    Int        @id @default(autoincrement())
+  monto                 Int
+  fecha                 DateTime   @default(now())
+  metodo                MetodoPago
+  estado                EstadoPago @default(PENDIENTE)
+  referenciaTransaccion String     @unique
+  membresia             Membresia?
+}
+
+model Membresia {
+  id          Int             @id @default(autoincrement())
+  clienteId   Int
+  planId      Int
+  pagoId      Int             @unique
+  fechaInicio DateTime
+  fechaFin    DateTime
+  estado      EstadoMembresia @default(ACTIVA)
+  cliente     Cliente         @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  plan        Plan            @relation(fields: [planId], references: [id])
+  pago        Pago            @relation(fields: [pagoId], references: [id])
+  ingresos    Ingreso[]
+  @@index([clienteId, fechaFin])
+}
+
+model Ingreso {
+  id            Int              @id @default(autoincrement())
+  usuarioId     Int
+  membresiaId   Int?
+  fechaHora     DateTime         @default(now())
+  resultado     ResultadoIngreso
+  motivoRechazo String?
+  usuario       Usuario          @relation(fields: [usuarioId], references: [id])
+  membresia     Membresia?       @relation(fields: [membresiaId], references: [id])
+  @@index([fechaHora])
 }

@@ -1,0 +1,7 @@
+{
+  "name": "gymmanager-notificaciones",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "start": "node src/server.js" },
+  "dependencies": { "express": "^5.2.1" }
+}
